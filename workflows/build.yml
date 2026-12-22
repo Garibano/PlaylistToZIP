@@ -1,0 +1,55 @@
+name: Build Windows installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set version
+        run: |
+          $version = "0.0.0-dev"
+          if ("${{ github.ref_type }}" -eq "tag") { $version = "${{ github.ref_name }}".TrimStart("v") }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -U pip
+          python -m pip install -U -r requirements.txt
+
+      - name: Build EXE (PyInstaller)
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name YTMusicMP3Zip --collect-submodules yt_dlp app.py
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:VERSION" installer.iss
+
+      - name: Zip installer
+        run: |
+          Compress-Archive -Path "installer_output\YTMusicMP3Zip-Setup-$env:VERSION.exe" -DestinationPath "YTMusicMP3Zip-$env:VERSION.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTMusicMP3Zip
+          path: YTMusicMP3Zip-*.zip
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: YTMusicMP3Zip-*.zip
