@@ -1,0 +1,38 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><title>Playlist to ZIP</title>
+<style>
+:root{--bg:#171327;--panel:#221c38;--line:#3a3158;--text:#f3f0ff;--mute:#a79fc4;--hot:#ffb02e;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px "Segoe UI",sans-serif;padding:26px 30px}
+header{display:flex;justify-content:space-between;align-items:center}h1{font:800 26px "Segoe UI Variable Display","Segoe UI";margin:0}
+input,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+button{cursor:pointer}button:disabled{opacity:.4}:focus-visible{outline:2px solid var(--hot)}
+#url{width:100%;font-size:17px;padding:16px;margin:22px 0 14px}
+.row{display:flex;gap:10px;margin-bottom:14px;align-items:end}label{display:grid;gap:5px;color:var(--mute);flex:1}
+.go{background:var(--hot);color:#241600;border:0;font-weight:700;flex:1;padding:14px}
+#bar{height:10px;background:var(--panel);border-radius:5px;overflow:hidden;margin:20px 0 10px}#fill{height:100%;width:0;background:var(--hot);transition:width .25s}
+#status{color:var(--mute);min-height:40px;overflow-wrap:anywhere}#ver{color:var(--mute)}
+</style>
+<header><h1>Playlist to ZIP</h1><span id="ver"></span></header>
+<input id="url" placeholder="YouTube, YouTube Music veya Spotify linkini yapıştır">
+<div class="row">
+<label>Biçim<select id="format" onchange="quals()"><option value="mp3">MP3 (ses)</option><option value="mp4">MP4 (video)</option></select></label>
+<label>Kalite<select id="quality"></select></label>
+<label>Çıktı<select id="output" onchange="localStorage.output=this.value"><option value="zip">ZIP dosyası</option><option value="folder">Klasör</option></select></label>
+<label>Tarayıcı oturumu<select id="browser"><option value="">Kullanma</option><option value="chrome">Chrome</option><option value="edge">Edge</option><option value="firefox">Firefox</option><option value="brave">Brave</option></select></label>
+</div>
+<div class="row"><label>Kayıt klasörü<input id="dir" readonly></label><button onclick="pick()">Klasör seç</button></div>
+<div class="row"><button class="go" id="go" onclick="start()" disabled>İndir</button><button id="stop" disabled onclick="pywebview.api.cancel()">İptal</button><button id="open" disabled onclick="pywebview.api.open_folder()">Klasörü aç</button></div>
+<div id="bar"><div id="fill"></div></div><div id="status">Hazır.</div>
+<script>
+const $=id=>document.getElementById(id);let tag=null;
+function quals(){const v=$('format').value=='mp4';$('quality').innerHTML=(v?[1080,720,480,360]:[320,256,192,128]).map(q=>`<option value="${q}">${q}${v?'p':' kbps'}</option>`).join('')}
+function busy(b){$('go').disabled=b;$('stop').disabled=!b}
+function start(){busy(true);$('open').disabled=true;$('fill').style.width=0;$('status').textContent='Liste okunuyor…';
+pywebview.api.start({url:$('url').value,format:$('format').value,quality:$('quality').value,browser:$('browser').value,output:$('output').value,dir:$('dir').value})}
+async function pick(){const d=await pywebview.api.pick_dir();if(d)$('dir').value=d}
+function onEvent(k,d){if(k=='progress'){const n=d.count||1,i=d.index||1;$('fill').style.width=(i-1+d.frac)/n*100+'%';$('status').textContent=`${i}/${n}  ${d.title}`}
+else{$('status').textContent=d;if(k!='status'){busy(false);if(k=='done'){$('fill').style.width='100%';$('open').disabled=false}}}}
+quals();try{$('output').value=localStorage.output||'zip'}catch(e){}
+addEventListener('pywebviewready',async()=>{const i=await pywebview.api.info();$('dir').value=i.dir;$('ver').textContent='v'+i.version;
+$('status').textContent='Güncelleme denetleniyor…';if(await pywebview.api.auto_update())return;
+$('go').disabled=false;if($('status').textContent=='Güncelleme denetleniyor…')$('status').textContent='Hazır.'});
+</script></html>
