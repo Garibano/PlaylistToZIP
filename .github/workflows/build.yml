@@ -1,0 +1,43 @@
+name: Build Windows installer
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $v = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0" }
+          Set-Content version.txt $v
+
+          pip install -r requirements.txt pywebview
+          pyinstaller --noconfirm --onedir --noconsole --name PlaylistToZIP --icon assets/icon.ico --add-data "ui.html;." --add-data "version.txt;." --collect-all yt_dlp_ejs --collect-submodules yt_dlp app.py
+
+          New-Item -ItemType Directory bin | Out-Null
+          Invoke-WebRequest https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip -OutFile ff.zip
+          Expand-Archive ff.zip ff
+          Copy-Item ff/*/bin/ffmpeg.exe, ff/*/bin/ffprobe.exe bin
+          Invoke-WebRequest https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile deno.zip
+          Expand-Archive deno.zip bin
+
+          choco install innosetup --version=6.4.3 --allow-downgrade -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVer=$v" setup.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlaylistToZIP-Setup
+          path: out/PlaylistToZIP-Setup.exe
+      - uses: softprops/action-gh-release@v2
+        if: github.ref_type == 'tag'
+        with:
+          files: out/PlaylistToZIP-Setup.exe
