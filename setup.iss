@@ -1,4 +1,4 @@
-#ifndef Ver
+﻿#ifndef Ver
 #define Ver "2.0.0"
 #endif
 [Setup]
@@ -34,3 +34,31 @@ Name: "{autodesktop}\Playlist to ZIP"; Filename: "{app}\PlaylistToZIP.exe"; Task
 [Run]
 Filename: "{app}\PlaylistToZIP.exe"; Description: "{cm:LaunchProgram,Playlist to ZIP}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\PlaylistToZIP.exe"; Flags: nowait; Check: WizardSilent
+[Code]
+var LangPage: TInputOptionWizardPage;
+
+procedure InitializeWizard;
+begin
+  LangPage := CreateInputOptionPage(wpSelectTasks, 'Ses dili', 'Videolar hangi sesle insin?',
+    'Videoda bu dil yoksa orijinal ses iner. Sonradan Ayarlar bölümünden değiştirebilirsin.', True, False);
+  LangPage.Add('Orijinal');
+  LangPage.Add('Türkçe');
+  LangPage.Add('İngilizce');
+  LangPage.SelectedValueIndex := 0;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var Code: String;
+begin
+  { sessiz güncellemede kullanıcının ayarına dokunma }
+  if (CurStep = ssPostInstall) and not WizardSilent then
+  begin
+    case LangPage.SelectedValueIndex of
+      1: Code := 'tr';
+      2: Code := 'en';
+    else Code := '';
+    end;
+    ForceDirectories(ExpandConstant('{userappdata}\PlaylistToZIP'));
+    SaveStringToFile(ExpandConstant('{userappdata}\PlaylistToZIP\lang.txt'), Code, False);
+  end;
+end;

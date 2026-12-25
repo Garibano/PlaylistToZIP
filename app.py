@@ -9,6 +9,17 @@ VERSION = (BASE / "version.txt").read_text().strip() if (BASE / "version.txt").e
 REPO = "Garibano/PlaylistToZIP"
 UA = {"User-Agent": "Mozilla/5.0 PlaylistToZIP"}
 
+CONF = Path(os.environ.get("APPDATA") or Path.home()) / "PlaylistToZIP"
+
+def load_settings():
+    s = {}
+    try: s = json.loads((CONF / "settings.json").read_text("utf-8"))
+    except Exception: pass
+    # ses dili ayrı dosyada: kurulum sihirbazı da buraya yazar
+    try: s["lang"] = (CONF / "lang.txt").read_text("utf-8-sig").strip()
+    except Exception: s["lang"] = ""
+    return s
+
 class Cancelled(Exception): pass
 
 def get(url):
@@ -47,7 +58,28 @@ class Api:
         self._win.evaluate_js(f"onEvent({json.dumps(kind)},{json.dumps(data)})")
 
     def info(self):
-        return {"version": VERSION, "dir": str(Path.home() / "Downloads")}
+        return {"version": VERSION, "dir": str(Path.home() / "Downloads"), "settings": load_settings()}
+
+    def save_settings(self, s):
+        CONF.mkdir(parents=True, exist_ok=True)
+        (CONF / "lang.txt").write_text(s.pop("lang", ""), "utf-8")
+        (CONF / "settings.json").write_text(json.dumps(s), "utf-8")
+
+    def tracks(self, url, browser=""):
+        """Linkteki ilk videonun ses dillerini döndürür."""
+        url = url.strip()
+        if not url.startswith("http") or "spotify" in url: return []
+        opts = {"quiet": True, "no_warnings": True, "ignoreerrors": True, "playlist_items": "1",
+                "js_runtimes": {"deno": {"path": str(APPDIR / "bin" / "deno.exe")}}}
+        if browser: opts["cookiesfrombrowser"] = (browser,)
+        try:
+            with yt_dlp.YoutubeDL(opts) as y:
+                i = y.extract_info(url, download=False) or {}
+            if "entries" in i: i = next((e for e in i["entries"] if e), {})
+            return sorted({f["language"] for f in i.get("formats", [])
+                           if f.get("language") and f.get("acodec") != "none"})
+        except Exception:
+            return []
 
     def pick_dir(self):
         r = self._win.create_file_dialog(webview.FOLDER_DIALOG)
@@ -126,6 +158,12 @@ class Api:
                 opts.update(format="bestaudio/best", writethumbnail=True, postprocessors=[
                     {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": str(q)},
                     {"key": "FFmpegMetadata"}, {"key": "EmbedThumbnail"}])
+
+            lang = re.sub(r"[^A-Za-z-]", "", o.get("lang", ""))
+            if lang:  # seçilen dil yoksa orijinal sese düşer
+                pick = f"[language^={lang}]"
+                opts["format"] = (f"bv+ba{pick}/b{pick}/bv*+ba/b" if mp4
+                                  else f"ba{pick}/b{pick}/ba/b")
 
             sp = re.search(r"(?:open\.spotify\.com/(?:intl-[\w-]+/)?|spotify:)(playlist|album|track)[/:](\w+)", url)
             title = "playlist"
